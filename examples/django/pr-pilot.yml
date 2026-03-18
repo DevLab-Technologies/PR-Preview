@@ -1,0 +1,30 @@
+version: 1
+
+# Docker Compose file used to bring the preview environment up
+compose_file: docker-compose.preview.yml
+
+# The service name inside compose_file that serves HTTP traffic
+service: django
+
+# Port that the service binds to inside the container
+port: 8000
+
+health_check:
+  # Path that returns HTTP 200 when the app is ready
+  path: /health/
+  # Number of times to poll before giving up
+  retries: 20
+  # Seconds between each poll attempt
+  interval: 10
+
+env:
+  DEBUG: "true"
+  DJANGO_SETTINGS_MODULE: settings.preview
+  # Database credentials are injected via the copied .env file below;
+  # values defined here are merged on top and take precedence.
+
+# Files copied from the host into the build context before `docker compose up`.
+# Use this for secrets that must not live in the repository.
+copy_files:
+  - from: /opt/pr-pilot/secrets/myproject/.env
+    to: .env

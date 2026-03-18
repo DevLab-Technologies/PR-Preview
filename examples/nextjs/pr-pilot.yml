@@ -1,0 +1,22 @@
+version: 1
+
+compose_file: docker-compose.preview.yml
+
+# Service name as defined in docker-compose.preview.yml
+service: node
+
+# Port the Next.js dev/start server listens on
+port: 3000
+
+health_check:
+  path: /api/health
+  retries: 15
+  interval: 8
+
+env:
+  NODE_ENV: preview
+  NEXT_TELEMETRY_DISABLED: "1"
+
+copy_files:
+  - from: /opt/pr-pilot/secrets/myproject/.env.local
+    to: .env.local

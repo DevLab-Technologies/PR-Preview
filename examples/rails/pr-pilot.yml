@@ -1,0 +1,25 @@
+version: 1
+
+compose_file: docker-compose.preview.yml
+
+# Service name as defined in docker-compose.preview.yml
+service: web
+
+# Puma default port
+port: 3000
+
+health_check:
+  path: /up
+  retries: 20
+  interval: 10
+
+env:
+  RAILS_ENV: preview
+  RAILS_LOG_TO_STDOUT: "true"
+  RAILS_SERVE_STATIC_FILES: "true"
+
+copy_files:
+  - from: /opt/pr-pilot/secrets/myproject/master.key
+    to: config/master.key
+  - from: /opt/pr-pilot/secrets/myproject/.env
+    to: .env

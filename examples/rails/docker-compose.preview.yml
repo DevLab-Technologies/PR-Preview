@@ -1,0 +1,47 @@
+version: "3.9"
+
+services:
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: >
+      sh -c "bundle exec rails db:migrate &&
+             bundle exec rails assets:precompile &&
+             bundle exec puma -C config/puma.rb"
+    ports:
+      - "3000"
+    env_file:
+      - .env
+    environment:
+      RAILS_ENV: preview
+      DATABASE_URL: postgres://preview:preview@postgres:5432/preview_preview
+      REDIS_URL: redis://redis:6379/0
+      RAILS_LOG_TO_STDOUT: "true"
+      RAILS_SERVE_STATIC_FILES: "true"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: on-failure
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: preview_preview
+      POSTGRES_USER: preview
+      POSTGRES_PASSWORD: preview
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U preview -d preview_preview"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: on-failure
+
+  redis:
+    image: redis:7-alpine
+    restart: on-failure
+
+volumes:
+  postgres_data:

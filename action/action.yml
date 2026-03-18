@@ -1,0 +1,90 @@
+name: 'PR-Pilot Preview'
+description: 'Trigger a PR preview deployment on your self-hosted pr-pilot server'
+
+inputs:
+  webhook_secret:
+    description: 'HMAC-SHA256 webhook secret shared with your pr-pilot server'
+    required: true
+  webhook_url:
+    description: 'Full URL of your pr-pilot server (e.g. https://preview.example.com/webhook)'
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Validate inputs
+      shell: bash
+      run: |
+        if [ -z "${{ inputs.webhook_secret }}" ]; then
+          echo "::error::webhook_secret input is required and must not be empty"
+          exit 1
+        fi
+        if [ -z "${{ inputs.webhook_url }}" ]; then
+          echo "::error::webhook_url input is required and must not be empty"
+          exit 1
+        fi
+        echo "Inputs validated successfully"
+
+    - name: Send signed webhook
+      shell: python3 {0}
+      env:
+        EVENT_PAYLOAD: ${{ toJSON(github.event) }}
+        WEBHOOK_SECRET: ${{ inputs.webhook_secret }}
+        WEBHOOK_URL: ${{ inputs.webhook_url }}
+      run: |
+        import os
+        import sys
+        import json
+        import hmac
+        import hashlib
+        import urllib.request
+        import urllib.error
+
+        raw_payload = os.environ["EVENT_PAYLOAD"]
+        secret = os.environ["WEBHOOK_SECRET"]
+        url = os.environ["WEBHOOK_URL"]
+
+        # Parse then re-serialize to compact form for a stable, canonical body
+        try:
+            parsed = json.loads(raw_payload)
+        except json.JSONDecodeError as exc:
+            print(f"::error::Failed to parse EVENT_PAYLOAD as JSON: {exc}")
+            sys.exit(1)
+
+        body = json.dumps(parsed, separators=(",", ":")).encode("utf-8")
+
+        # Compute HMAC-SHA256 signature
+        signature = hmac.new(
+            secret.encode("utf-8"),
+            body,
+            hashlib.sha256,
+        ).hexdigest()
+
+        headers = {
+            "Content-Type": "application/json",
+            "X-Hub-Signature-256": f"sha256={signature}",
+            "X-GitHub-Event": "pull_request",
+            "User-Agent": "pr-pilot-action/1.0",
+        }
+
+        req = urllib.request.Request(url, data=body, headers=headers, method="POST")
+
+        try:
+            with urllib.request.urlopen(req, timeout=55) as response:
+                status = response.status
+                response_body = response.read().decode("utf-8", errors="replace")
+                print(f"Webhook delivered successfully — HTTP {status}")
+                if response_body:
+                    print(f"Server response: {response_body[:500]}")
+        except urllib.error.HTTPError as exc:
+            error_body = exc.read().decode("utf-8", errors="replace") if exc.fp else ""
+            print(f"::error::Webhook delivery failed — HTTP {exc.code}: {exc.reason}")
+            if error_body:
+                print(f"::error::Server response: {error_body[:500]}")
+            sys.exit(1)
+        except urllib.error.URLError as exc:
+            print(f"::error::Webhook delivery failed — connection error: {exc.reason}")
+            sys.exit(1)
+        except Exception as exc:
+            print(f"::error::Unexpected error during webhook delivery: {exc}")
+            sys.exit(1)

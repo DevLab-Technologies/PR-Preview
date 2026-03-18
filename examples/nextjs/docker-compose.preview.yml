@@ -1,0 +1,18 @@
+version: "3.9"
+
+services:
+  node:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: runner
+    command: node server.js
+    ports:
+      - "3000"
+    env_file:
+      - .env.local
+    environment:
+      NODE_ENV: preview
+      PORT: "3000"
+      NEXT_TELEMETRY_DISABLED: "1"
+    restart: on-failure
